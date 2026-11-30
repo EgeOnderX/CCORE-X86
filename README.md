@@ -1,572 +1,350 @@
-# CCORE X86
+# CCORE X86 v1.0
 
-**A 32-bit bare-metal operating system with a custom graphical desktop environment, hardware drivers, persistent storage, and integrated system utilities.**
+CCORE X86 is an experimental 32-bit operating system for the x86 (i386/i486) architecture. It boots from a custom
+bootloader, runs a protected-mode kernel, and provides a graphical desktop (Desktop Window Manager, DWM) with
+hardware drivers, a persistent file system, backup and recovery tools, and a set of built-in applications.
 
-CCORE X86 is an experimental open-source operating system developed for the x86 architecture. Written primarily in C and x86 Assembly, it operates directly on hardware without relying on an underlying host operating system.
+The project has no dependency on a host operating system or a C runtime. It is written in C and x86 assembly and
+is intended for learning and experimentation with low-level system design. It is not a production system.
 
-The project combines a custom bootloader, a 32-bit protected-mode kernel, a graphical desktop environment, low-level hardware drivers, a persistent disk-based file system, and a collection of integrated applications.
+## Table of contents
 
-**Development Progress — v0.2**
+1. Requirements
+2. Building and running
+3. Repository layout
+4. Boot process and kernel
+5. Disk layout
+6. File system (CFS)
+7. Accounts and permissions
+8. Desktop environment
+9. Built-in applications
+10. System utilities
+11. Drivers
+12. Command Prompt
+13. Recovery and backup
+14. Antivirus
+15. Extending the system (third-party applications and drivers)
+16. Setup utility
+17. Known limitations
+18. License
 
-Version 0.2 represents a significant architectural and codebase improvement over earlier snapshots. A substantial portion of legacy non-functional components, static demonstrations, placeholder implementations, and inadequately developed AI-generated code has been removed or rewritten.
 
-Previously static components have increasingly been replaced with functional implementations, including actual ATA-backed file operations, persistent document storage, account management, and an integrated command interpreter.
+<img width="801" height="606" alt="image" src="https://github.com/user-attachments/assets/d2450f44-f0e8-47a0-acd5-5ca61a24e950" />
 
-AI-assisted development was used during the project's initial stages. However, the codebase has undergone substantial manual restructuring, cleanup, and implementation work to establish a more consistent and maintainable low-level architecture. This transition is ongoing.
 
----
 
-<img width="728" height="485" alt="image" src="https://github.com/user-attachments/assets/cf7dc3fc-96d2-4e0f-a0f9-afc020e1b9f7" />
 
----
-
-<img width="644" height="411" alt="Ekran Görüntüsü - 2026-11-19 19-41-02" src="https://github.com/user-attachments/assets/09b35e5f-c49d-4bb1-9181-99840a91181c" />
-
----
-
-## 1. Core Architecture
-
-CCORE X86 uses a custom boot process that transitions the processor from 16-bit Real Mode into 32-bit Protected Mode.
-
-### 1.1 Bootloader & Protected Mode
-
-**File:** `System/Boot.asm`
-
-The custom bootloader is responsible for:
-
-- BIOS-based disk initialization.
-- Extended INT 13h disk access using LBA addressing.
-- Loading the kernel into physical memory at `0x10000`.
-- Initializing VGA Mode 13h (320×200, 256 colors).
-- Enabling the A20 address line.
-- Loading the Global Descriptor Table (GDT).
-- Switching the CPU into 32-bit Protected Mode.
-- Initializing segment registers and the kernel stack.
-- Transferring execution to the kernel entry point.
-
-### 1.2 Kernel Initialization
-
-**File:** `System/Kernel.asm`
-
-The kernel entry point establishes the fundamental execution environment.
-
-Implemented components include:
-
-- Interrupt Descriptor Table (IDT).
-- Interrupt Service Routine (ISR) infrastructure.
-- Programmable Interrupt Controller (PIC) remapping.
-- Programmable Interval Timer (PIT) configuration.
-- Hardware interrupt handling.
-- Keyboard, mouse, and timer interrupt routing.
-- BSS memory initialization.
-- Kernel entry and processor halt handling.
-
-The kernel is compiled as a freestanding 32-bit binary without depending on a standard host operating system runtime.
 
 ---
 
-## 2. Graphical Desktop Environment
+## 1. Requirements
 
-**Files:** `System/DWM.c` and `System/DWM.h`
+- NASM
+- GCC with 32-bit code generation support (`-m32`)
+- GNU binutils (`ld`, `objcopy`)
+- GNU Make
+- QEMU, `qemu-system-i386`, for running the image
 
-CCORE features a custom Windows 3.1-inspired graphical desktop environment.
+The build uses freestanding flags (`-ffreestanding -nostdlib -fno-pie -fno-stack-protector`), targets `i486`,
+and optimizes for size (`-Os`).
 
-The Desktop Window Manager (DWM) provides the primary graphical interface and manages desktop rendering, application windows, input events, and system interactions.
+## 2. Building and running
 
-### 2.1 Graphics System
+```
+make            # builds ccore.img
+make run        # boots ccore.img in QEMU (128 MB RAM, IDE disk, -vga std)
+make clean      # removes build objects
+make distclean  # removes build objects and ccore.img
+```
 
-- Software backbuffer rendering.
-- VGA Mode 13h support.
-- Bochs/QEMU VBE linear framebuffer support.
-- 256-color graphics.
-- Built-in bitmap font rendering.
-- Clipping and drawing primitives.
-- Window borders, buttons, and interface elements.
-- Desktop wallpaper and graphical themes.
+`make` creates `ccore.img` (an 8192-sector raw image) only if it does not already exist. On every build the boot
+sector and the kernel are rewritten; the data area (LBA 300 and above) is preserved. Use `make distclean` to
+start from a fresh disk.
 
-### 2.2 Display Resolutions
+The kernel image must not exceed 288 sectors (144 KB). The build fails if it is larger.
 
-| Resolution | Display Mode |
-|---|---|
-| 320×200 | VGA Mode 13h |
-| 640×480 | VBE Linear Framebuffer |
-| 720×480 | VBE Linear Framebuffer |
+To install a system onto the image, build and run the Setup utility (see section 16).
 
-The default display mode is 320×200. Higher resolutions require compatible VBE hardware emulation.
+## 3. Repository layout
 
-### 2.3 Window Management
-
-- Multiple application windows.
-- Window focusing and activation.
-- Window closing.
-- Window maximization and restoration.
-- Application title management.
-- Mouse-driven window interaction.
-- Desktop icons and taskbar.
-- Start menu and application launching.
-
-### 2.4 Desktop Customization
-
-Users can configure:
-
-- Desktop background colors.
-- Wallpaper patterns.
-- Window themes.
-- Mouse speed.
-- Mouse trails and trail length.
-- Desktop icon arrangement.
-- Display resolution.
-
-Configuration changes are stored in the persistent system configuration area.
-
----
-
-## 3. Hardware Drivers & System Interfaces
-
-CCORE implements low-level hardware communication through direct port I/O and processor instructions.
-
-### 3.1 ATA PIO Storage Driver
-
-The ATA driver communicates with the primary ATA interface using 28-bit LBA addressing.
-
-Implemented functionality:
-
-- ATA device identification.
-- Disk model detection.
-- Disk capacity detection.
-- Sector-based reading.
-- Sector-based writing.
-- Device status polling.
-- Write-cache flushing.
-
-The storage driver provides the foundation for the CCORE file system.
-
-### 3.2 PS/2 Input Drivers
-
-**Keyboard:**
-- IRQ1 interrupt handling.
-- Keyboard scan-code processing.
-- Character translation.
-- Shift and Caps Lock handling.
-- Keyboard input buffering.
-
-**Mouse:**
-- IRQ12 interrupt handling.
-- PS/2 packet decoding.
-- Mouse movement tracking.
-- Button state detection.
-- Screen boundary handling.
-- Configurable mouse speed and trails.
-
-### 3.3 CMOS / Real-Time Clock
-
-The system communicates with the CMOS RTC through ports `0x70` and `0x71`.
-
-Supported operations include:
-
-- Reading system date.
-- Reading system time.
-- BCD-to-binary conversion.
-- Date and time configuration.
-- Displaying time information in the desktop environment.
-
-### 3.4 Processor & System Information
-
-The system provides hardware and runtime information through its startup diagnostics and integrated utilities.
-
----
-
-## 4. CCORE File System (CFS)
-
-CCORE includes a custom disk-based file system implemented directly on top of the ATA PIO driver.
-
-Unlike the previous static file representations, the current File Manager operates on actual disk-backed directory entries and file data.
-
-### 4.1 Storage Architecture
-
-The disk image uses the following layout:
-
-| LBA Range | Purpose |
-|---|---|
-| 0 | Bootloader |
-| 1–256 | Kernel image |
-| 300 | File system superblock and configuration |
-| 301–304 | Directory metadata |
-| 400+ | File data storage |
-
-Files use fixed storage allocations of eight sectors per file.
-
-### 4.2 File Operations
-
-Implemented file system operations include:
-
-- File creation.
-- File deletion.
-- File reading.
-- File writing.
-- File renaming.
-- File copying.
-- Directory scanning.
-- System file identification.
-- Persistent metadata updates.
-
-The file system supports up to 64 file entries.
-
-### 4.3 System File Protection
-
-System files can be marked with the `S` attribute.
-
-Administrator privileges are required to modify, rename, copy, or delete protected system files.
-
-This mechanism provides basic access control within the operating system.
-
-**Note:** CFS is a custom file system and is not compatible with standard FAT or NTFS volumes.
-
----
-
-## 5. Built-in Applications
-
-CCORE includes several integrated graphical applications.
-
-Unlike earlier snapshots, the current application set contains substantially more functional implementations and direct integration with the kernel and storage subsystems.
-
-### 5.1 Command Prompt (`cmd.c`)
-
-A DOS-inspired command interpreter integrated into the graphical desktop.
-
-Supported commands include:
-
-| Command | Description |
-|---|---|
-| HELP | Display available commands |
-| CLS | Clear the console |
-| VER | Display OS version |
-| DIR | List stored files |
-| TYPE | Display file contents |
-| COPY | Copy files |
-| DEL | Delete files |
-| REN | Rename files |
-| ECHO | Display or write text |
-| DATE | Display system date |
-| TIME | Display system time |
-| MEM | Display memory information |
-| VOL | Display disk information |
-| CHKDSK | Display file system information |
-| WHOAMI | Display current account |
-| TASKLIST | List running tasks |
-| TASKKILL | Terminate an application |
-| START | Launch an application |
-| EDIT | Open a file in Notepad |
-| ATTRIB | Display or modify file attributes |
-| COLOR | Change console colors |
-| TITLE | Change console window title |
-| RUNAS | Request administrator privileges |
-| SHUTDOWN | Shut down the system |
-| RESTART | Restart the system |
-
-Additional functionality includes:
-
-- Command history and keyboard interaction.
-- Application launching.
-- Administrator elevation.
-- System file access control.
-- Basic `AUTOEXEC.BAT` command processing.
-
-### 5.2 Calculator (`calc.c`)
-
-A graphical calculator featuring:
-
-- Addition.
-- Subtraction.
-- Multiplication.
-- Division.
-- Fixed-point arithmetic with three decimal places.
-- Overflow detection.
-- Keyboard and mouse input.
-
-### 5.3 File Manager (`filemgr.c`)
-
-A graphical interface for managing files stored on the ATA-backed CFS file system.
-
-Features include:
-
-- Viewing actual directory entries.
-- Displaying file names and sizes.
-- Creating files.
-- Opening supported text files.
-- Copying files.
-- Managing system file attributes.
-- Administrator permission enforcement.
-
-### 5.4 Notepad (`notepad.c`)
-
-A graphical text editor integrated with the CCORE file system.
-
-Features include:
-
-- Creating documents.
-- Opening existing files.
-- Saving documents directly to disk.
-- Multiline text editing.
-- Cursor navigation.
-- Backspace and Delete support.
-- Line navigation and scrolling.
-- Document modification tracking.
-
-Documents are stored persistently through the ATA storage subsystem.
-
-### 5.5 Paint (`paint.c`)
-
-A graphical pixel-based drawing application.
-
-Features include:
-
-- Canvas-based drawing.
-- Mouse-driven drawing operations.
-- Line drawing.
-- Flood-fill functionality.
-- 16/256-color palette support.
-- Adjustable brush sizes.
-- Canvas operations.
-
-### 5.6 Settings (`settings.c`)
-
-The integrated system configuration utility.
-
-Available configuration sections:
-
-- Graphics.
-- Personalization.
-- Mouse.
-- Drivers.
-- System.
-
-Users can modify display settings, themes, wallpaper, mouse behavior, and account configuration.
-
-### 5.7 Task Manager (`taskman.c`)
-
-A graphical system monitoring utility.
-
-Features include:
-
-- Running application enumeration.
-- Process identification.
-- PID display.
-- Memory usage information.
-- Task state information.
-- System uptime.
-- Application termination.
-
-The kernel desktop manager is represented as PID 0. Terminating the protected DWM system task triggers a critical system stop.
-
-### 5.8 System Information (`cver.c`)
-
-Displays operating system version information, architecture details, and system metadata.
-
----
-
-## 6. User Accounts & Security Model
-
-CCORE includes a basic account and privilege management system.
-
-Implemented functionality:
-
-- First-login account creation.
-- User authentication.
-- Guest login.
-- Administrator account.
-- Password-based authentication.
-- Administrator privilege elevation.
-- Protected system file attributes.
-- Restricted system operations.
-
-The administrator account is named `admin`.
-
-The default administrator password is `admin` when the system has not been configured through the Setup utility.
-
-This is a basic hobby-OS permission model, not a production-grade security architecture.
-
----
-
-## 7. CCORE Setup
-
-CCORE includes a separate graphical installation utility located in the `Setup/` directory.
-
-The Setup environment provides a first-run configuration wizard.
-
-### Setup Features
-
-- Display resolution selection.
-- Administrator password configuration.
-- User account creation.
-- Date and time configuration.
-- Desktop personalization.
-- Disk installation.
-- Installation progress display.
-- Automatic system restart.
-
-The installer writes the configured CCORE kernel and bootloader to the designated disk image and initializes the CFS storage area.
-
-For additional information, see `Setup/README.md`.
-
----
-
-## 8. Project Structure
-
-```text
+```
 CCORE-X86/
-│
-├── System/
-│   ├── Boot.asm
-│   ├── Kernel.asm
-│   ├── DWM.c
-│   └── DWM.h
-│
-├── Apps/
-│   ├── calc.c
-│   ├── cver.c
-│   ├── cmd.c
-│   ├── filemgr.c
-│   ├── notepad.c
-│   ├── paint.c
-│   ├── settings.c
-│   └── taskman.c
-│
-├── Setup/
-│   ├── Makefile
-│   ├── README.md
-│   └── Setup.c
-│
-├── Makefile
-├── linker.ld
-├── README.md
-└── LICENSE
+  Makefile, linker.ld, README.md
+  System/
+    Boot.asm            16-bit bootloader, switches to protected mode
+    Kernel.asm          kernel entry, IDT, ISR stubs, PIC/PIT setup
+    DWM.c, DWM.h        Desktop Window Manager, graphics, file system, shared API
+    cmd.c               Command Prompt
+    av.c                Antivirus engine and window
+    recovery.c          Recovery Mode and backup/restore engine
+    taskman.c           Task Manager
+    drvman.c            Device Manager
+    gfx3d.c             fixed-point software 3D renderer
+    Drivers/            ata.c, keyboard.c, mouse.c, rtc.c, vga.c, pci.c, speaker.c
+  Apps/
+    calc.c, cver.c, filemgr.c, notepad.c, paint.c, settings.c,
+    clock.c, hexview.c, disktool.c
+    games/              minesweeper.c, reversi.c
+    Third-party/        racer3d.c (empty folder by design; see section 15)
+  tools/
+    textcheck.py        pixel audit for text overflow in windows
+Setup/
+  Setup.c, Makefile, README.md
 ```
 
----
+Every `*.c` file in `Apps/Third-party/` is compiled and linked automatically.
 
-## 9. Build Requirements
+## 4. Boot process and kernel
 
-The following development tools are required:
+1. The BIOS loads `boot.bin` (LBA 0).
+2. The bootloader initializes the disk through extended INT 13h (LBA addressing), loads 320 sectors of the kernel
+   to physical address 0x10000, enables the A20 line, loads the GDT, and switches to 32-bit protected mode.
+3. The kernel entry (`Kernel.asm`) installs the IDT and ISR stubs, remaps the PIC, programs the PIT, unmasks
+   IRQ0, IRQ1 and IRQ2, and clears BSS.
+4. `DWM.c` initializes drivers in registration order, runs the boot screens, and starts the desktop.
 
-- GCC with 32-bit compilation support.
-- NASM (Netwide Assembler).
-- GNU Binutils (LD and OBJCOPY).
-- GNU Make.
-- QEMU System Emulator.
+During the boot screens, pressing F8 or F4 repeatedly opens Recovery Mode (section 13).
 
-The project targets the 32-bit i386 architecture and uses freestanding compilation settings.
+The kernel is built with `-Os`. The linker script places driver and third-party application registries in
+dedicated sections (`.drivers` and `.tpapps`), which are read at boot.
 
-### 9.1 Build CCORE
+## 5. Disk layout
 
-Clone the repository:
+| LBA range  | Contents                                                              |
+|------------|-----------------------------------------------------------------------|
+| 0          | Boot sector                                                           |
+| 1 - 288    | Kernel image (288 sectors)                                            |
+| 300        | File system superblock: accounts, system settings, desktop icon data  |
+| 301 - 316  | Directory (256 entries, 32 bytes each, 16 sectors)                    |
+| 400 - 2447 | File data, 8 sectors (4 KB) per file                                  |
+| 2400 - 3199 (slot size) | Backup slot storage (see section 13)                       |
+| 2500 - 2501 | Installation media: boot sector and kernel copy                      |
+| 2800 -     | Installation media: Setup payload                                     |
+| 3200 - 7999 | Backup slots (2 slots, 2400 sectors each)                            |
 
-```bash
-git clone https://github.com/EgeOnderX/CCORE-X86.git
-cd CCORE-X86
+Note that the installation media region and the backup region are defined as constants in `System/DWM.h`
+(`MEDIA_*_LBA`, `BK_BASE`, `BK_SLOT_SECT`). Refer to that header for the authoritative values.
+
+## 6. File system (CFS)
+
+CFS is a custom file system implemented on top of the ATA PIO driver. It is not compatible with FAT or NTFS.
+
+- Maximum 256 directory entries.
+- Fixed allocation of 8 sectors (4096 bytes) per file. Files larger than this are not supported.
+- Directory structure with folders. The root contains `\USERS` and `\DRIVERS`.
+- Per-user directories: `\USERS\ADMIN`, `\USERS\<account>`, `\USERS\GUEST`. Each user has a `<n>.CFG` file holding
+  personal settings (colors, theme, background pattern, mouse settings, button effect, Notepad style) and the
+  desktop icon layout. Desktop files and folders belong to the user who created them.
+- Driver descriptors are stored in `\DRIVERS`.
+- Attributes: `S` marks a system file. Only the administrator may modify, rename, copy or delete system files.
+
+Supported operations: create, delete, read, write, rename, copy (files and folders), directory scanning, attribute
+change, and file information display.
+
+The superblock layout is unchanged from v0.2. Older disks remain compatible; per-user settings are stored in the
+per-user `.CFG` file.
+
+## 7. Accounts and permissions
+
+- The first login creates a user account with the name entered.
+- The administrator account is `admin`. Its password is set by Setup. If Setup was not used, the password is `admin`.
+- Guest login is available.
+- Administrator elevation is requested through a centered password window. A wrong password locks elevation for
+  the rest of the login session.
+- Only the administrator may modify system files and terminate the DWM.SYS task.
+- Ending DWM.SYS (the desktop manager, PID 0) stops the system with the error code CRITICAL_PROCESS_DIED.
+
+This is a basic permission model for a hobby system. It is not a security boundary.
+
+## 8. Desktop environment
+
+The desktop is inspired by Windows 3.1. It is rendered into a software backbuffer.
+
+- Graphics: VGA mode 13h (320x200, 256 colors) and Bochs/QEMU VBE linear framebuffer modes.
+- Resolutions: 320x200 (VGA), 640x480, 720x480, 800x600, 1024x768 (VBE). VBE modes require `-vga std` in QEMU.
+  Resolution is set in Control Panel > Graphics or in the Setup wizard.
+- Windows: multiple windows, focus, minimize, maximize, restore, close, title bar, border and button rendering.
+- Taskbar, desktop icons, and wallpaper patterns.
+- Start menu (bottom to top): Shut Down, Restart, Log Off, separator, Control Panel, Programs, Games, System.
+- Programs submenu includes a prompt entry: Admin Prompt for `admin`, Command Prompt for a standard user, and no
+  entry for a guest.
+- Desktop right-click menu: New (Folder, .txt, .c, .cmd).
+- Button press feedback is configurable in Control Panel > Interface:
+  - Modern (default): buttons sink in over several frames when pressed.
+  - Classic: instant two-state appearance.
+  - None: no press feedback.
+  The setting applies to all application buttons and to window control boxes.
+- Keyboard shortcuts:
+  - Ctrl+C, Ctrl+X, Ctrl+V: copy, cut, paste (text, files and desktop items)
+  - Ctrl+Z: undo (Notepad)
+  - Super+D: show desktop
+  - Super: open Start menu
+  - Ctrl+T: Task Manager
+  - Ctrl+Alt+Del: security screen (Task Manager, prompt, Log Off, Shut Down, Restart)
+- Mouse speed and trails are configurable.
+
+## 9. Built-in applications
+
+| Application   | Location        | Summary                                                                                          |
+|---------------|-----------------|--------------------------------------------------------------------------------------------------|
+| Calculator    | Programs        | Basic arithmetic, fixed-point with three decimals, overflow detection, mouse and keyboard input |
+| Notepad       | Programs        | Multi-line editor on CFS. Selection, clipboard, undo, find, line numbers, word wrap, text and background colors, 2x font, bold, status bar. |
+| File Manager  | Programs        | Folders, path bar, sorting, multi-select, copy/cut/paste, rename, find, attributes, file information |
+| Paint         | Programs        | Canvas drawing, lines, flood fill, 16/256 color palettes, adjustable brush size, canvas operations |
+| Clock         | Programs        | Analog and digital clock, calendar, stopwatch, timer with speaker alarm                          |
+| Hex Viewer    | Programs        | Displays files or raw disk sectors in hexadecimal                                                |
+| Disk Tools    | Programs        | Disk usage, sector map, file system check and repair (ScanDisk style)                             |
+| Settings      | Control Panel   | Graphics, Personalization, Mouse, Interface, Drivers, System, Backup/Restore                     |
+| System Info   | System          | OS version, architecture and system metadata (cver)                                              |
+| Task Manager  | System          | Running applications, PID, memory use, state, uptime, application termination                    |
+| Device Manager| System          | Driver list (Start, Eject, Restart, Remove, Install), driver backup and restore, hardware list (CPU, RAM, disk, PCI devices), 3D test |
+| Antivirus     | System          | Scanner, quarantine, protection history (section 14)                                             |
+| Command Prompt| System / Programs | Command interpreter (section 12)                                                              |
+| Games         | Games           | Minesweeper, Reversi, Racer 3D (third-party, section 15)                                         |
+
+Notes on specific applications:
+
+- Notepad: documents are saved directly to CFS. Document modification is tracked.
+- Paint: the 16-color and 256-color palettes are selected at the start of a session.
+- Clock timer: the alarm uses the PC speaker driver.
+- Disk Tools repair: runs on the file system structures; back up the disk before using it on important data.
+- Racer 3D: a 3D racing game using the software renderer in `System/gfx3d.c`.
+
+## 10. System utilities
+
+- Settings: the Interface tab controls button feedback. The Graphics tab controls resolution. Backup/Restore
+  manages the two backup slots.
+- Task Manager: the desktop manager (PID 0) is protected. Terminating it causes a system stop.
+- Device Manager: a driver that has been removed stays unloaded after reboot. The driver list is stored in
+  `\DRIVERS\DRIVERS.INF`. Keyboard, display and disk drivers are required and can only be restarted, not removed.
+  Driver copies are stored in `\DRIVERS\DRVBAK`.
+
+## 11. Drivers
+
+Each driver is registered with the `DRIVER(...)` macro and appears in the Device Manager.
+
+| Driver           | File                  | Function                                                    |
+|------------------|-----------------------|-------------------------------------------------------------|
+| ATA Disk         | Drivers/ata.c         | ATA PIO, 28-bit LBA, sector read/write, identification, cache flush |
+| Keyboard         | Drivers/keyboard.c    | PS/2 keyboard (IRQ1), scan code translation, Shift, Ctrl, Alt, Super, Caps Lock |
+| Mouse            | Drivers/mouse.c       | PS/2 mouse (IRQ12), packet decoding, speed and trails       |
+| Real-time Clock  | Drivers/rtc.c         | CMOS RTC (ports 0x70/0x71), BCD conversion, date and time   |
+| Display Adapter  | Drivers/vga.c         | VGA mode 13h and Bochs/QEMU VBE modes up to 1024x768        |
+| PCI Bus          | Drivers/pci.c         | PCI enumeration (buses 0 to 3)                              |
+| PC Speaker       | Drivers/speaker.c     | Tone generation for alarms and games                        |
+
+## 12. Command Prompt
+
+The Command Prompt is a DOS-style interpreter in `System/cmd.c`. Command history and line editing are supported.
+`.CMD` and `.BAT` scripts can be run from the prompt. `AUTOEXEC.BAT` is processed at startup. Scripts are scanned
+by the antivirus before execution.
+
+Commands listed in the v1.0 documentation:
+
+HELP, CLS, VER, DIR, TYPE, COPY, DEL, REN, ECHO, DATE, TIME, MEM, VOL, CHKDSK, WHOAMI, TASKLIST, TASKKILL,
+START, ATTRIB, COLOR, TITLE, RUNAS, SHUTDOWN, RESTART, plus the commands added in this version:
+
+- `DRIVERS`: list drivers
+- `DRVMAN`: open the Device Manager
+- `CLOCK`: open the Clock
+- `HEX [file]`: open the Hex Viewer
+- `CHKDSK /F`: check and repair the file system
+- `SCAN [file]`: antivirus scan
+- `START racer`: launch Racer 3D
+- `EDIT`: open a file in Notepad (v0.2)
+
+The prompt runs with administrator rights when logged in as `admin` after elevation (`RUNAS`).
+
+## 13. Recovery and backup
+
+Recovery Mode is entered by pressing F8 or F4 repeatedly while the boot screens run. It offers:
+
+1. Reinstall CCORE from a backup. Requires the administrator password.
+2. Format disk and reinstall from the installation media (Setup payload). Recreates the disk from the Setup
+   media region.
+3. Continue to normal startup.
+
+Backup and restore are available in Settings > Backup/Restore. There are two backup slots. A slot stores the boot
+sector, the kernel, the superblock, the directory and the file data. Backups created by v0.x are not compatible
+with the v1.0 slot layout and are shown as empty.
+
+## 14. Antivirus
+
+The antivirus is available at Start > System > Antivirus, with the `AV` command, or `SCAN [file]` from the prompt.
+
+Engine:
+
+- Signature scanner. Patterns are matched case-insensitively. Signatures include the EICAR standard test file,
+  the CCORE test string, and boot sector virus strings (Stoned, Brain).
+- Script heuristics. `.CMD` and `.BAT` files are analyzed line by line for destructive or system-level commands,
+  such as deletion of system files and termination of the DWM.
+- Boot sector check.
+- Kernel integrity check: FNV-1a hash of the kernel on disk, with a baseline stored in the superblock.
+
+Operation:
+
+- Real-time protection: writes and copies are scanned. An infected write is blocked.
+- Quick scan: system, desktop and script files.
+- Full scan: the entire disk.
+- Quarantine: infected files are flagged and cannot be read, opened or copied until restored or removed.
+
+Test: save the string `CCORE-AV-TEST-STRING` (or the EICAR string) in Notepad. The write is blocked.
+
+The antivirus detects only the signatures it contains. It is a demonstration of the mechanism and does not
+provide protection against unknown threats.
+
+## 15. Extending the system
+
+Third-party applications: place a `.c` file in `Apps/Third-party/` and register it with the macro at the end of
+the file:
+
+```c
+TP_APP("Application Name", TP_GAMES, launch_function);
 ```
 
-Compile the operating system and generate the disk image:
+Categories are `TP_PROGRAMS`, `TP_GAMES` and `TP_SYSTEM`. The file is compiled and linked automatically. It
+includes `System/DWM.h` for the window and graphics API.
 
-```bash
-make
+Drivers: a new driver is registered with `DRIVER(...)` in its own source file. It is then listed in the Device
+Manager and can be started, stopped and restarted from there.
+
+The Makefile lists the built-in modules in the `SYS`, `DRV`, `APPS` and `GAMES` variables. A new module in
+those directories must be added to the appropriate variable.
+
+## 16. Setup utility
+
+Setup is a separate graphical installer in `Setup/`. Build and run it with:
+
 ```
-
-### 9.2 Run in QEMU
-
-```bash
-make run
-```
-
-The default QEMU configuration uses:
-
-- i386 system emulation.
-- 128 MB RAM.
-- Standard VGA emulation.
-- An IDE-attached raw disk image.
-
-### 9.3 Clean Build Files
-
-Remove generated build objects:
-
-```bash
-make clean
-```
-
-Remove build objects and the generated disk image:
-
-```bash
-make distclean
-```
-
-**Important:** The standard build preserves the existing disk image and its persistent data. Use `make distclean` when a completely fresh disk image is required.
-
-### 9.4 Build the Installer
-
-From the repository root:
-
-```bash
 cd Setup
-make
+make run        # builds setup.img and boots it in QEMU
+make reinstall  # starts over with a fresh disk
 ```
 
-Run the installer:
+The Setup wizard asks for:
 
-```bash
-make run
-```
+1. Screen resolution (320x200, 640x480, 720x480, 800x600, 1024x768).
+2. Administrator password.
+3. First user account.
+4. Date and time (written to the RTC).
+5. Desktop personalization.
 
-To recreate the installer environment:
+It then installs CCORE onto the disk image and restarts. The Setup media is required by the Recovery Mode format
+option. Setup requires the `CCORE-X86` directory to be present next to it.
 
-```bash
-make reinstall
-```
+## 17. Known limitations
 
----
+- Software 3D rendering is fixed-point and does not use the FPU.
+- File size is limited to 4 KB per file.
+- There is no virtual memory manager and no memory protection between applications.
+- Hardware support is limited to the emulated and tested devices (QEMU with IDE, PS/2 and VGA or Bochs VBE).
+- Hardware with non-standard controllers may not work.
+- The security model is not suitable for protecting sensitive data.
+- Some interface text is positioned by hand. `tools/textcheck.py` audits window text lengths against the
+  8-pixel character width.
 
-## 10. Development Status
+## 18. License
 
-CCORE X86 is an actively developed experimental operating system.
+CCORE X86 is distributed under the GNU General Public License v3.0. See `LICENSE` for the full terms.
 
-Version 0.2 introduces a substantial cleanup and architectural improvement compared with the earlier snapshots.
-
-| Component | Status |
-|---|---|
-| Custom Bootloader | Implemented |
-| 32-bit Protected Mode | Implemented |
-| IDT / ISR Infrastructure | Implemented |
-| PIC / PIT | Implemented |
-| VGA Graphics | Implemented |
-| VBE Framebuffer | Implemented |
-| Desktop Window Manager | Implemented |
-| PS/2 Keyboard | Implemented |
-| PS/2 Mouse | Implemented |
-| ATA PIO Driver | Implemented |
-| Custom CFS File System | Implemented |
-| Persistent File Operations | Implemented |
-| User Accounts | Implemented |
-| Administrator Permissions | Implemented |
-| Command Prompt | Implemented |
-| Graphical Applications | Implemented |
-| Setup Utility | Implemented |
-
-The project is not intended to be a replacement for mature operating systems yet. Features such as a virtual memory manager, full hardware compatibility, and a production-grade security architecture remain outside the current implementation.
-
----
-
-## 11. License
-
-CCORE X86 is distributed under the **GNU General Public License v3.0 (GPL-3.0)**.
-
-See the `LICENSE` file for the complete license terms.
-
----
-
-## 12. Acknowledgements
-
-CCORE X86 is an independent hobby operating system development project by **Ege Önder**.
-
-The project focuses on learning, implementing, and improving low-level operating system concepts, hardware interaction, kernel architecture, and graphical system design.
-
-**Copyright (C) 2026 Ege Önder**
-
+Copyright (C) 2026 Ege Önder
