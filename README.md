@@ -51,6 +51,15 @@ and optimizes for size (`-Os`).
 
 ## 2. Building and running
 
+Clone the repository and enter the kernel build directory:
+
+```bash
+git clone https://github.com/EgeOnderX/CCORE-X86.git
+cd CCORE-X86/CCORE-X86
+```
+
+Run the following commands from this directory:
+
 ```
 make            # builds ccore.img
 make run        # boots ccore.img in QEMU (128 MB RAM, IDE disk, -vga std)
@@ -314,7 +323,7 @@ those directories must be added to the appropriate variable.
 
 ## 16. Setup utility
 
-Setup is a separate graphical installer in `Setup/`. Build and run it with:
+Setup is a separate graphical installer in `Setup/`. From the repository root, build and run it with:
 
 ```
 cd Setup

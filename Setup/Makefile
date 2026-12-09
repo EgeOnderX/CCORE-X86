@@ -41,7 +41,7 @@ build/setup.elf: $(OBJS)
 	$(LD) $(LDFLAGS) $(OBJS) -o $@
 build/setup.bin: build/setup.elf
 	$(OBJCOPY) -O binary $< $@
-	@test $$(stat -c %s $@) -le 147456 || (echo "setup kernel larger than 288 sectors"; exit 1)
+	@test $$(wc -c < "$@") -le 147456 || (echo "setup kernel larger than 288 sectors"; exit 1)
 
 # LBA 0 boot | 1..288 setup kernel | 2500 payload boot | 2501..2788 payload CCORE kernel | 2800..3087 copy of the Setup kernel
 # (the last two are what Recovery Mode option 2 "format with installation media" uses)
