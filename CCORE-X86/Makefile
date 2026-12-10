@@ -46,7 +46,7 @@ build/kernel.elf: $(OBJS) linker.ld
 
 build/kernel.bin: build/kernel.elf
 	$(OBJCOPY) -O binary $< $@
-	@test $$(stat -c %s $@) -le $$(( $(KSECT) * 512 )) || (echo "kernel larger than $(KSECT) sectors"; exit 1)
+	@test $$(wc -c < "$@") -le $$(( $(KSECT) * 512 )) || (echo "kernel larger than $(KSECT) sectors"; exit 1)
 
 # The disk is created once; boot sector + kernel are rewritten, data area (LBA 300+) persists.
 ccore.img: build/boot.bin build/kernel.bin
