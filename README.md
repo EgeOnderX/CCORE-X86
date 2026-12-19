@@ -1,4 +1,4 @@
-# CCORE X86 v1.0
+# CCORE X86 v1.1
 
 CCORE X86 is an experimental 32-bit operating system for the x86 (i386/i486) architecture. It boots from a custom
 bootloader, runs a protected-mode kernel, and provides a graphical desktop (Desktop Window Manager, DWM) with
@@ -6,6 +6,11 @@ hardware drivers, a persistent file system, backup and recovery tools, and a set
 
 The project has no dependency on a host operating system or a C runtime. It is written in C and x86 assembly and
 is intended for learning and experimentation with low-level system design. It is not a production system.
+
+**New in v1.1** (details in section 19): Internet (RTL8139 + TCP/IP) with a Web Browser that shows a security warning
+before every session, real volume control (Sound Blaster 16) with taskbar speaker icon and hotkeys, Alt+F4, System Monitor,
+Network Tools, Snake, 2048, Memory Match, Pong, Character Map, Unit Converter, Base Converter, wider desktop icon spacing,
+and fixes for overlapping text and the `AUTOEXEC.BAT` start-up messages.
 
 ## Table of contents
 
@@ -27,6 +32,7 @@ is intended for learning and experimentation with low-level system design. It is
 16. Setup utility
 17. Known limitations
 18. License
+19. What is new in v1.1
 
 
 <img width="801" height="606" alt="image" src="https://github.com/user-attachments/assets/d2450f44-f0e8-47a0-acd5-5ca61a24e950" />
@@ -62,7 +68,8 @@ Run the following commands from this directory:
 
 ```
 make            # builds ccore.img
-make run        # boots ccore.img in QEMU (128 MB RAM, IDE disk, -vga std)
+make run        # boots ccore.img in QEMU (128 MB RAM, IDE disk, -vga std, RTL8139 network)
+make run AUDIO="-audiodev pa,id=snd0 -device sb16,audiodev=snd0 -machine pcspk-audiodev=snd0"   # with sound (pa/alsa/sdl/dsound/coreaudio)
 make clean      # removes build objects
 make distclean  # removes build objects and ccore.img
 ```
@@ -71,7 +78,7 @@ make distclean  # removes build objects and ccore.img
 sector and the kernel are rewritten; the data area (LBA 300 and above) is preserved. Use `make distclean` to
 start from a fresh disk.
 
-The kernel image must not exceed 288 sectors (144 KB). The build fails if it is larger.
+The kernel image must not exceed 299 sectors (149.5 KB; it was 288 before v1.1). The build fails if it is larger.
 
 To install a system onto the image, build and run the Setup utility (see section 16).
 
@@ -90,12 +97,13 @@ CCORE-X86/
     taskman.c           Task Manager
     drvman.c            Device Manager
     gfx3d.c             fixed-point software 3D renderer
-    Drivers/            ata.c, keyboard.c, mouse.c, rtc.c, vga.c, pci.c, speaker.c
+    Drivers/            ata.c, keyboard.c, mouse.c, rtc.c, vga.c, pci.c, speaker.c, net.c
   Apps/
     calc.c, cver.c, filemgr.c, notepad.c, paint.c, settings.c,
-    clock.c, hexview.c, disktool.c
+    clock.c, hexview.c, disktool.c, volume.c, browser.c, nettool.c, sysmon.c
     games/              minesweeper.c, reversi.c
-    Third-party/        racer3d.c (empty folder by design; see section 15)
+    Third-party/        racer3d.c, snake.c, g2048.c, memory.c, pong.c, charmap.c,
+                        convert.c, baseconv.c (section 15)
   tools/
     textcheck.py        pixel audit for text overflow in windows
 Setup/
@@ -123,7 +131,7 @@ dedicated sections (`.drivers` and `.tpapps`), which are read at boot.
 | LBA range  | Contents                                                              |
 |------------|-----------------------------------------------------------------------|
 | 0          | Boot sector                                                           |
-| 1 - 288    | Kernel image (288 sectors)                                            |
+| 1 - 299    | Kernel image (299 sectors, v1.1)                                      |
 | 300        | File system superblock: accounts, system settings, desktop icon data  |
 | 301 - 316  | Directory (256 entries, 32 bytes each, 16 sectors)                    |
 | 400 - 2447 | File data, 8 sectors (4 KB) per file                                  |
@@ -190,6 +198,8 @@ The desktop is inspired by Windows 3.1. It is rendered into a software backbuffe
   - Super+D: show desktop
   - Super: open Start menu
   - Ctrl+T: Task Manager
+  - Alt+F4: close the focused window (v1.1)
+  - Media keys or Ctrl+Alt+Up / Down / End: volume up, down, mute (v1.1)
   - Ctrl+Alt+Del: security screen (Task Manager, prompt, Log Off, Shut Down, Restart)
 - Mouse speed and trails are configurable.
 
@@ -210,7 +220,7 @@ The desktop is inspired by Windows 3.1. It is rendered into a software backbuffe
 | Device Manager| System          | Driver list (Start, Eject, Restart, Remove, Install), driver backup and restore, hardware list (CPU, RAM, disk, PCI devices), 3D test |
 | Antivirus     | System          | Scanner, quarantine, protection history (section 14)                                             |
 | Command Prompt| System / Programs | Command interpreter (section 12)                                                              |
-| Games         | Games           | Minesweeper, Reversi, Racer 3D (third-party, section 15)                                         |
+| Games         | Games           | Minesweeper, Reversi, Racer 3D, Snake, 2048, Memory Match, Pong (third-party, section 15)         |
 
 Notes on specific applications:
 
@@ -241,7 +251,9 @@ Each driver is registered with the `DRIVER(...)` macro and appears in the Device
 | Real-time Clock  | Drivers/rtc.c         | CMOS RTC (ports 0x70/0x71), BCD conversion, date and time   |
 | Display Adapter  | Drivers/vga.c         | VGA mode 13h and Bochs/QEMU VBE modes up to 1024x768        |
 | PCI Bus          | Drivers/pci.c         | PCI enumeration (buses 0 to 3)                              |
-| PC Speaker       | Drivers/speaker.c     | Tone generation for alarms and games                        |
+| PC Speaker       | Drivers/speaker.c     | Tone generation for alarms and games (no hardware volume)   |
+| Sound Blaster    | Drivers/speaker.c     | SB16 8-bit PCM, DMA 1, real volume (v1.1)                   |
+| Network          | Drivers/net.c         | RTL8139, ARP, IPv4, ICMP, UDP/DNS, TCP, HTTP (v1.1)         |
 
 ## 12. Command Prompt
 
@@ -275,8 +287,8 @@ Recovery Mode is entered by pressing F8 or F4 repeatedly while the boot screens 
 3. Continue to normal startup.
 
 Backup and restore are available in Settings > Backup/Restore. There are two backup slots. A slot stores the boot
-sector, the kernel, the superblock, the directory and the file data. Backups created by v0.x are not compatible
-with the v1.0 slot layout and are shown as empty.
+sector, the kernel, the superblock, the directory and the file data. Backups created by v0.x or v1.0 are not compatible
+with the v1.1 slot layout (backup version 3) and are shown as empty.
 
 ## 14. Antivirus
 
@@ -347,7 +359,8 @@ option. Setup requires the `CCORE-X86` directory to be present next to it.
 - Software 3D rendering is fixed-point and does not use the FPU.
 - File size is limited to 4 KB per file.
 - There is no virtual memory manager and no memory protection between applications.
-- Hardware support is limited to the emulated and tested devices (QEMU with IDE, PS/2 and VGA or Bochs VBE).
+- Hardware support is limited to the emulated and tested devices (QEMU with IDE, PS/2, VGA or Bochs VBE, RTL8139, SB16).
+- Networking: static IPv4 address (no DHCP), HTTP only, no TLS, no IPv6.
 - Hardware with non-standard controllers may not work.
 - The security model is not suitable for protecting sensitive data.
 - Some interface text is positioned by hand. `tools/textcheck.py` audits window text lengths against the
@@ -358,3 +371,41 @@ option. Setup requires the `CCORE-X86` directory to be present next to it.
 CCORE X86 is distributed under the GNU General Public License v3.0. See `LICENSE` for the full terms.
 
 Copyright (C) 2026 Ege Önder
+
+## 19. What is new in v1.1
+
+### Internet and Web Browser
+- `Drivers/net.c`: Realtek RTL8139 driver (polled) and a small TCP/IP stack: ARP, IPv4, ICMP echo, UDP, DNS (A records), TCP
+  client, HTTP/1.0 GET with redirects and chunked decoding. The address is static and matches QEMU user-mode networking:
+  10.0.2.15, gateway 10.0.2.2, DNS 10.0.2.3. The host PC is reachable as 10.0.2.2. `make run` adds `-nic user,model=rtl8139`.
+- Start > Programs > **Web Browser** (also `START browser`). **Every time the browser starts it shows a SECURITY WARNING** and
+  opens no page until the user presses Continue (Cancel / Esc closes it). Remote pages are marked "NOT SECURE: plain http".
+- Pages: `http://host[:port]/path`, `ccore://home | help | about`, `file://NAME` (a file on the CCORE disk).
+  `https://` is not supported (there is no TLS) and shows an explanation. Scripts, styles and images are ignored.
+- Every downloaded page is scanned by the antivirus when real-time protection is on; an infected page is blocked.
+- Keys: Enter / Ctrl+L = address bar, F5 = reload, Backspace = back, Up/Down/PgUp/PgDn/Home/End = scroll, Esc = stop loading.
+- **Network Tools** (Start > System): adapter info, Ping, DNS lookup.
+- Without a network card the browser says "No network adapter".
+
+### Volume
+- Taskbar speaker icon (click opens **Volume Control**), Start > System > Volume Control, `START volume`.
+- With a Sound Blaster 16 (`-device sb16`) tones are real PCM and the slider changes the real loudness (verified by recording
+  the QEMU audio output). The PC speaker has a fixed amplitude, so there the control can only mute it; the window shows
+  which back end is active. The level and mute state are saved per user.
+
+### Other additions
+- Alt+F4 closes the focused window.
+- **System Monitor** (Start > System): uptime, memory, windows, FPS graph, packets per second.
+- Games: Snake, 2048, Memory Match, Pong. Programs: Character Map, Unit Converter, Base Converter.
+
+### Fixes
+- Desktop icon labels no longer touch each other (icon cell 64 px wide; v1.0 layouts are re-arranged on first login).
+- Calculator title, Task Manager task column, Clock date lines, Reversi status line and Antivirus footer no longer overlap or clip.
+- `AUTOEXEC.BAT`: `@ECHO OFF` no longer prints "OFF" and `REM` is accepted in any letter case.
+- Fixed a merged comment/prototype line in `DWM.h`.
+
+### Compatibility notes
+- The kernel area grew from 288 to 299 sectors (the superblock stays at LBA 300), so old disks keep their files and accounts.
+  Backups made by v1.0 are not readable (backup version 3).
+- The build uses `-ffunction-sections --gc-sections` and a few size flags to make room for the new code.
+- Network and sound were tested in QEMU only. DNS was tested against a local test resolver, not the public internet.
